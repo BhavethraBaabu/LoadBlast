@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: loadblast-backend
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: FRONTEND_ORIGIN
+        value: http://localhost:3000
+        # After deploying the frontend to Vercel, update this in the
+        # Render dashboard to your real Vercel URL, e.g.:
+        # https://loadblast.vercel.app
+        # Comma-separate multiple origins if needed.
+      - key: PYTHON_VERSION
+        value: 3.12.0

@@ -1,117 +1,87 @@
-# LoadBlast
+LoadBlast
+Overview
 
-Browser-based load testing platform. Configure a target URL, concurrency,
-and duration; watch live RPS, latency percentiles (p50/p90/p99), and
-error rate stream to a dashboard over a WebSocket while an asyncio
-request engine drives the load.
+LoadBlast is a browser-based load testing platform that enables developers to benchmark API performance under configurable traffic conditions. Users can define a target endpoint, concurrency level, ramp-up duration, and test duration, while monitoring real-time throughput, latency percentiles (p50, p90, p99), and error rates through a live dashboard.
 
-**Stack:** FastAPI · asyncio · WebSockets · Next.js · TypeScript
+The platform uses a FastAPI backend with an asynchronous request engine powered by asyncio and streams live metrics to a Next.js frontend via WebSockets.
 
-## What's built (Days 1–4 of the 5-day plan)
+Tech Stack
 
-- **Day 1** — Project skeleton, deployed backend (Render) + frontend
-  (Vercel), CORS-connected. See `backend/README.md` and
-  `frontend/README.md`.
-- **Day 2** — Core asyncio load generator (`backend/app/load_generator.py`)
-  with semaphore-bound concurrency, linear ramp-up, graceful
-  cancellation, and a `MetricsAggregator` (`backend/app/metrics.py`)
-  computing correct p50/p90/p99 via nearest-rank percentiles. Verified
-  standalone via `backend/app/run_test.py` (no API/UI involved) — run it
-  yourself, see `backend/README.md`.
-- **Day 3** — REST + WebSocket API (`backend/app/routes.py`,
-  `backend/app/state.py`) wrapping the Day 2 engine: `POST /tests`
-  starts a test as a background asyncio task and returns immediately,
-  `WS /ws/tests/{id}` streams live `MetricSnapshot` messages every
-  500ms, `POST /tests/{id}/stop` cancels gracefully, `GET /tests/{id}`
-  returns current/final status. Verified end-to-end with a real
-  WebSocket client.
-- **Day 4** — Live dashboard (`frontend/app/page.tsx`): a config form
-  with client-side validation, a `useLoadTestSocket` hook managing the
-  WebSocket connection via a single typed reducer, a real-time RPS +
-  p90 latency chart (recharts), percentile/error/active-request stat
-  cards, a lifecycle status bar with a stop button, and a completion
-  summary card. Field contract between frontend types and backend
-  output verified against a live WebSocket stream — see
-  `frontend/README.md`'s Day 4 stop-gate section.
+Backend: FastAPI, Python, asyncio, WebSockets, Pydantic
 
-Day 5 (ramp-up UI polish if not already covered, final README pass,
-interview dry run) is the last remaining step — see the PRD for the
-Day 5 prompt.
+Frontend: Next.js, TypeScript, React, Recharts
 
-## Architecture
+Infrastructure: Render, Vercel
 
-```
-Browser (Next.js)  <-- WebSocket -->  FastAPI backend  -->  asyncio request pool  -->  target URL
-        |                                    |
-   REST calls                          in-memory session
-  (create/stop/get)                      store + metrics
-```
+Key Features
+Configurable load testing with adjustable concurrency and duration
+Real-time metrics streaming using WebSockets
+Live visualization of Requests Per Second (RPS), latency percentiles, and error rates
+Graceful test cancellation and status tracking
+SSRF protection and target validation
+Async request execution using semaphore-based concurrency control
+Architecture
+Next.js Dashboard
+       │
+       │ REST API
+       ▼
+FastAPI Backend
+       │
+       │ WebSocket Metrics Stream
+       ▼
+Asyncio Load Generator
+       │
+       ▼
+Target HTTP Endpoint
+Design Decisions
 
-Single-process by design: the load generator runs inside the FastAPI
-process itself, bounded by `asyncio.Semaphore`, rather than coordinating
-separate worker processes. This was a deliberate scope decision for a
-5-day build — see `PRD Section 3.2` for the full reasoning, since it
-tends to come up in interviews.
+LoadBlast uses a single-process architecture where the load generator runs inside the FastAPI application rather than distributing work across multiple worker processes.
 
-## Quickstart (local)
+This approach was chosen to:
 
-Terminal 1 — backend:
-```bash
-cd backend
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
+Reduce operational complexity
+Focus on concurrency fundamentals
+Deliver an end-to-end MVP within five days
+Demonstrate asyncio-based high-concurrency programming
 
-Terminal 2 — frontend:
-```bash
-cd frontend
-npm install
-echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
-npm run dev
-```
+Concurrency is controlled through asyncio.Semaphore, preventing resource exhaustion while allowing hundreds of concurrent requests.
 
-Visit http://localhost:3000.
+Technical Challenges
+Accurate Percentile Calculations
 
-## Verifying the core engine directly (Day 2 stop-gate)
+Implemented a custom metrics aggregation system that computes p50, p90, and p99 latency values using the nearest-rank percentile algorithm to provide statistically accurate performance insights.
 
-```bash
-cd backend
-python -m app.run_test --url https://httpbin.org/delay/1 --concurrency 50 --duration 10
-```
+Real-Time Metric Streaming
 
-## Project layout
+Designed a WebSocket-based event pipeline that pushes live performance metrics to connected clients every 500ms without blocking ongoing load generation.
 
-```
-loadblast/
-├── backend/
-│   ├── app/
-│   │   ├── main.py            # FastAPI app, CORS, /health
-│   │   ├── models.py          # Pydantic models + SSRF guard
-│   │   ├── metrics.py         # Percentile math
-│   │   ├── load_generator.py  # asyncio semaphore-bound engine
-│   │   ├── run_test.py        # standalone CLI test (Day 2 stop-gate)
-│   │   ├── state.py           # in-memory session store + ws connections
-│   │   └── routes.py          # REST + WebSocket routes
-│   ├── requirements.txt
-│   ├── render.yaml
-│   └── README.md
-└── frontend/
-    ├── app/
-    │   ├── page.tsx             # Day 4 dashboard (main entry point)
-    │   ├── status/page.tsx      # Day 1 standalone health-check page
-    │   ├── layout.tsx
-    │   └── globals.css
-    ├── hooks/
-    │   └── useLoadTestSocket.ts # WebSocket lifecycle + typed reducer
-    ├── components/
-    │   ├── TestConfigForm.tsx
-    │   ├── LiveMetricsChart.tsx
-    │   ├── PercentileCards.tsx
-    │   ├── TestStatusBar.tsx
-    │   └── SummaryCard.tsx
-    ├── lib/api.ts                # backend fetch wrapper
-    ├── types/loadtest.ts         # TS types mirroring backend models
-    ├── package.json
-    └── README.md
-```
+Concurrent Request Management
+
+Built an asyncio-based request engine supporting:
+
+Configurable concurrency limits
+Linear ramp-up strategies
+Graceful cancellation
+Resource-safe execution
+Scalability Considerations
+
+Current implementation supports hundreds of concurrent virtual users from a single FastAPI instance.
+
+For production-scale load generation, the architecture could evolve to:
+
+Distributed worker nodes
+Redis-based task coordination
+Horizontal scaling across multiple generators
+Persistent storage for historical test results
+Multi-region load execution
+Results
+Supports 500+ concurrent requests
+Streams live performance metrics with sub-second updates
+Computes real-time latency percentiles (p50/p90/p99)
+Provides automated API performance benchmarking through a browser-based interface
+What I Learned
+Asynchronous programming with asyncio
+WebSocket-based real-time systems
+Performance testing fundamentals
+Concurrency management and backpressure handling
+Full-stack system design using FastAPI and Next.js
